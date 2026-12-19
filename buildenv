@@ -133,6 +133,16 @@ EOF
 zopen_post_install(){
   ## This function runs after the 'install' step of the build is run.
   chtag -b "$1/bin/ruby"
+
+  ## RubyGems writes tar headers using File.stat(...).mode directly. On z/OS
+  ## that includes high-order mode bits, which are truncated when written to
+  ## the tar header, leaving files such as bundler's exe/bundle execute-only.
+  ## Install a RubyGems plugin that masks the mode to permission bits for the
+  ## bundled RubyGems and for RubyGems versions installed by gem update.
+  plugins_dir="$1/lib/ruby/gems/${RUBY_MAJOR}.0/plugins"
+  mkdir -p "$plugins_dir"
+  cp "${ZOPEN_ROOT}/patches/zos_tar_header_mode_plugin.rb" "$plugins_dir/"
+
   ## Gem archives may carry execute-only owner modes on z/OS. Make the
   ## installed gem tree owner-writable so future gem updates can replace
   ## files such as bundler's exe/bundle.
