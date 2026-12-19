@@ -1,0 +1,248 @@
+diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
+--- a/coroutine/ucontext/Context.h
++++ b/coroutine/ucontext/Context.h
+@@ -2,78 +2,69 @@
+ #define COROUTINE_UCONTEXT_CONTEXT_H 1
+ 
+ /*
+- *  This file is part of the "Coroutine" project and released under the MIT License.
++ * z/OS s390x coroutine backend.
+  *
+- *  Created by Samuel Williams on 24/6/2019.
+- *  Copyright, 2019, by Samuel Williams.
+-*/
+-
+-#pragma once
++ * The LE ucontext implementation cannot switch to a user-provided stack, and
++ * the pthread backend cannot use a user-provided stack either.  This backend
++ * performs the XPLINK context switch directly, saving/restoring the
++ * callee-saved GPRs plus the function environment and DSA pointer.
++ *
++ * The file/directory name is kept as "ucontext" so the existing configure
++ * selection and Makefile rules do not need to change.
++ */
+ 
+ #include <assert.h>
+ #include <stddef.h>
+-#include <ucontext.h>
++#include <stdint.h>
++#include <string.h>
+ 
+ #define COROUTINE __attribute__((noreturn)) void
+ 
+-#ifdef HAVE_STDINT_H
+-#include <stdint.h>
+-#if INTPTR_MAX <= INT32_MAX
+-#define COROUTINE_LIMITED_ADDRESS_SPACE
+-#endif
+-#endif
++struct coroutine_switch_context {
++    void *r4;
++    void *r5;
++    void *r6;
++    void *r7;
++    void *r8;
++    void *r9;
++    void *r10;
++    void *r11;
++    void *r12;
++    void *r13;
++    void *r14;
++    void *r15;
++    void *r1;
++};
+ 
+-struct coroutine_context
+-{
+-    ucontext_t state;
+-    struct coroutine_context * from;
++struct coroutine_context {
++    struct coroutine_switch_context ctx;
+     void *argument;
++    struct coroutine_context *from;
++    void (*start)(struct coroutine_context *from, struct coroutine_context *self);
+ };
+ 
+-typedef COROUTINE(* coroutine_start)(struct coroutine_context *from, struct coroutine_context *self);
++typedef COROUTINE(*coroutine_start)(struct coroutine_context *from, struct coroutine_context *self);
+ 
+-COROUTINE coroutine_trampoline(void * _start, void * _context);
++void coroutine_trampoline(void *argument);
+ 
+-static inline void coroutine_initialize_main(struct coroutine_context * context) {
+-    context->from = NULL;
+-    getcontext(&context->state);
++static inline void coroutine_initialize_main(struct coroutine_context *context) {
++    memset(context, 0, sizeof(*context));
+ }
+ 
+-static inline void coroutine_initialize(
++void coroutine_initialize(
+     struct coroutine_context *context,
+     coroutine_start start,
+     void *stack,
+     size_t size
+-) {
+-    assert(start && stack && size >= 1024);
++);
+ 
+-    coroutine_initialize_main(context);
++struct coroutine_context *coroutine_transfer(
++    struct coroutine_context *current,
++    struct coroutine_context *target
++);
+ 
+-    context->state.uc_stack.ss_size = size;
+-    // Despite what it's called, this is not actually a stack pointer. It points to the address of the stack allocation (the lowest address).
+-    context->state.uc_stack.ss_sp = (char*)stack;
+-    context->state.uc_stack.ss_flags = 0;
+-    context->state.uc_link = NULL;
+-
+-    makecontext(&context->state, (void(*)(void))coroutine_trampoline, 2, (void*)start, (void*)context);
+-}
+-
+-static inline struct coroutine_context * coroutine_transfer(struct coroutine_context * current, struct coroutine_context * target)
+-{
+-    struct coroutine_context * previous = target->from;
+-
+-    target->from = current;
+-    swapcontext(&current->state, &target->state);
+-    target->from = previous;
+-
+-    return target;
++static inline void coroutine_destroy(struct coroutine_context *context) {
++    (void)context;
+ }
+ 
+-static inline void coroutine_destroy(struct coroutine_context * context)
+-{
+-    context->state.uc_stack.ss_sp = NULL;
+-    context->state.uc_stack.ss_size = 0;
+-    context->from = NULL;
+-}
+-
+-#endif /* COROUTINE_UCONTEXT_CONTEXT_H */
++#endif
+diff --git a/coroutine/ucontext/Context.c b/coroutine/ucontext/Context.c
+--- a/coroutine/ucontext/Context.c
++++ b/coroutine/ucontext/Context.c
+@@ -1,23 +1,104 @@
+ /*
+- *  This file is part of the "Coroutine" project and released under the MIT License.
++ * z/OS s390x coroutine backend.
+  *
+- *  Created by Samuel Williams on 24/6/2019.
+- *  Copyright, 2019, by Samuel Williams.
+-*/
+-
+-/* According to Solaris' ucontext.h, makecontext, etc. are removed in SUSv4.
+- * To enable the prototype declarations, we need to define __EXTENSIONS__.
++ * This performs an XPLINK context switch directly rather than using
++ * getcontext()/swapcontext() (which cannot use a user-provided stack on z/OS)
++ * or pthreads (which cannot use a user-provided stack either).
+  */
+-#if defined(__sun) && !defined(__EXTENSIONS__)
+-#define __EXTENSIONS__
+-#endif
+ 
+ #include "Context.h"
+ 
+-void coroutine_trampoline(void * _start, void * _context)
+-{
+-    coroutine_start start = (coroutine_start)_start;
+-    struct coroutine_context * context = _context;
++static void *coroutine_desc_entry(void *fn) {
++    return ((void **)fn)[1];
++}
++
++static void *coroutine_desc_env(void *fn) {
++    return ((void **)fn)[0];
++}
++
++/*
++ * void coroutine_switch(struct coroutine_switch_context *from,
++ *                       struct coroutine_switch_context *to);
++ *
++ * Save the caller-visible XPLINK state into from and restore it from to.
++ * The saved r7 is the return address after the caller's basr; branch to
++ * r7+2 to skip the XPLINK return nop.
++ */
++__attribute__((naked)) void coroutine_switch(
++    struct coroutine_switch_context *from,
++    struct coroutine_switch_context *to
++) {
++    __asm__ volatile(
++        " stg 4,0(1)\n\t"
++        " stg 5,8(1)\n\t"
++        " stg 6,16(1)\n\t"
++        " stg 7,24(1)\n\t"
++        " stg 8,32(1)\n\t"
++        " stg 9,40(1)\n\t"
++        " stg 10,48(1)\n\t"
++        " stg 11,56(1)\n\t"
++        " stg 12,64(1)\n\t"
++        " stg 13,72(1)\n\t"
++        " stg 14,80(1)\n\t"
++        " stg 15,88(1)\n\t"
++        " stg 1,96(1)\n\t"
++        " lg 3,24(2)\n\t"
++        " lg 4,0(2)\n\t"
++        " lg 5,8(2)\n\t"
++        " lg 6,16(2)\n\t"
++        " lg 7,24(2)\n\t"
++        " lg 8,32(2)\n\t"
++        " lg 9,40(2)\n\t"
++        " lg 10,48(2)\n\t"
++        " lg 11,56(2)\n\t"
++        " lg 12,64(2)\n\t"
++        " lg 13,72(2)\n\t"
++        " lg 14,80(2)\n\t"
++        " lg 15,88(2)\n\t"
++        " lg 1,96(2)\n\t"
++        " b 2(3)\n\t"
++    );
++}
++
++__attribute__((noreturn)) void coroutine_trampoline(void *argument) {
++    struct coroutine_context *context = (struct coroutine_context *)argument;
++    context->start(context->from, context);
++    for (;;) {
++        /* A fiber coroutine must never return. */
++    }
++}
++
++void coroutine_initialize(
++    struct coroutine_context *context,
++    coroutine_start start,
++    void *stack,
++    size_t size
++) {
++    assert(start && stack && size >= 8192);
++
++    memset(context, 0, sizeof(*context));
++
++    context->start = start;
++    context->from = NULL;
++
++    char *top = (char *)stack + size;
++    char *dsa = top - 4096;
++
++    context->ctx.r4 = dsa;
++    context->ctx.r5 = coroutine_desc_env((void *)&coroutine_trampoline);
++    context->ctx.r7 = (char *)coroutine_desc_entry((void *)&coroutine_trampoline) - 2;
++    context->ctx.r1 = context;
++}
++
++struct coroutine_context *coroutine_transfer(
++    struct coroutine_context *current,
++    struct coroutine_context *target
++) {
++    struct coroutine_context *previous = target->from;
++    target->from = current;
++
++    coroutine_switch(&current->ctx, &target->ctx);
+ 
+-    start(context->from, context);
++    target->from = previous;
++    return current;
+ }
