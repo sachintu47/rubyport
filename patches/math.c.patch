@@ -1,0 +1,15 @@
+diff --git a/math.c b/math.c
+--- a/math.c
++++ b/math.c
+@@ -18,6 +18,11 @@
+ #include <float.h>
+ #include <math.h>
+ 
++#ifdef __MVS__
++/* z/OS only declares lgamma_r when _AIX_COMPATIBILITY is defined. */
++extern double lgamma_r(double, int *);
++#endif
++
+ #include "internal.h"
+ #include "internal/bignum.h"
+ #include "internal/complex.h"

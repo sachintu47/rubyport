@@ -26,7 +26,21 @@ index 7a391a2..cb427d0 100755
  if test "x$ac_cv_func_mmap" = xyes
  then :
    printf "%s\n" "#define HAVE_MMAP 1" >>confdefs.h
-@@ -29838,7 +29841,7 @@ then :
+@@ -27333,11 +27336,13 @@
+ fi
+ 
+ ac_fn_c_check_func "$LINENO" "setresgid" "ac_cv_func_setresgid"
++ac_cv_func_setresgid=no
+ if test "x$ac_cv_func_setresgid" = xyes
+ then :
+   printf "%s\n" "#define HAVE_SETRESGID 1" >>confdefs.h
+ 
+ fi
+ 
+ ac_fn_c_check_func "$LINENO" "setresuid" "ac_cv_func_setresuid"
++ac_cv_func_setresuid=no
+ if test "x$ac_cv_func_setresuid" = xyes
+@@ -29838,7 +29843,7 @@ then :
  else $as_nop
  
  case "$target_cpu" in #(
@@ -35,7 +49,7 @@ index 7a391a2..cb427d0 100755
       dir=-1 ;; #(
    hppa*) :
       dir=+1 ;; #(
-@@ -31665,6 +31668,12 @@ fi
+@@ -31665,6 +31670,12 @@ fi
  
  	SOEXT=dylib
  	DLEXT=bundle ;; #(
