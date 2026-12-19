@@ -76,10 +76,14 @@ zopen_get_version()
 ### Optional user-supplied functions for zopen-build
 ###
 
-#zopen_append_to_env() {
-  ## This function runs as part of generation of the .env file. The output of the
-  ## function is appended to .env.
-#}
+zopen_append_to_env()
+{
+cat <<EOF
+export GEM_HOME=\${PWD}/lib/ruby/gems/${RUBY_MAJOR}.0
+export GEM_PATH=\${GEM_HOME}:\${HOME}/.local/share/gem/ruby/${RUBY_MAJOR}.0
+export PATH=\${PWD}/bin:\${HOME}/.local/share/gem/ruby/${RUBY_MAJOR}.0/bin:\${PATH}
+EOF
+}
 
 #zopen_append_to_setup(){
   ## This function runs as part of generation of the setup.sh file. The output of
@@ -128,7 +132,11 @@ zopen_get_version()
 
 zopen_post_install(){
   ## This function runs after the 'install' step of the build is run.
-  chtag -b $1/bin/ruby 
+  chtag -b "$1/bin/ruby"
+  ## Gem archives may carry execute-only owner modes on z/OS. Make the
+  ## installed gem tree owner-writable so future gem updates can replace
+  ## files such as bundler's exe/bundle.
+  chmod -R u+rwX "$1/lib/ruby/gems" 2>/dev/null || true
 }
 
 #zopen_pre_patch(){
