@@ -1,5 +1,4 @@
 diff --git a/ruby.c b/ruby.c
-index d2c168c..d097151 100644
 --- a/ruby.c
 +++ b/ruby.c
 @@ -26,6 +26,10 @@
@@ -7,39 +6,38 @@ index d2c168c..d097151 100644
  #endif
  
 +#if defined(LOAD_RELATIVE) && defined(__MVS__)
-+#include <sys/ps.h>
++#include <zos-base.h>
 +#endif
 +
  #ifdef HAVE_UNISTD_H
  # include <unistd.h>
  #endif
-@@ -656,6 +660,29 @@ runtime_libruby_path(void)
+@@ -656,6 +660,28 @@
      }
      rb_str_resize(fname, 0);
      return path;
 +#elif defined(__MVS__)
-+    int token = 0;
-+    W_PSPROC buf;
-+    char exe_path[PS_PATHBLEN];
-+    pid_t pid = getpid();
-+
-+    memset(&buf, 0, sizeof(buf));
-+    buf.ps_pathptr = exe_path;
-+    buf.ps_pathlen = sizeof(exe_path);
-+
-+    while (1) {
-+        if ((token = w_getpsent(token, &buf, sizeof(buf))) <= 0)
-+            break;
-+        if (buf.ps_pid != pid)
-+            continue;
-+        char real_path[PATH_MAX];
-+        if (realpath(exe_path, real_path))
-+        {
-+            return rb_str_new_cstr(real_path);
-+        }
-+        break; // Found entry, but realpath failed.
++    char *dir = __getprogramdir();
++    if (dir == NULL) {
++        rb_fatal("failed to get executable directory on z/OS");
 +    }
-+    rb_fatal("failed to get executable path on z/OS");
++
++    const char *base = "ruby";
++    if (origarg.argc > 0 && origarg.argv && origarg.argv[0]) {
++        const char *slash = strrchr(origarg.argv[0], '/');
++        base = slash ? slash + 1 : origarg.argv[0];
++        if (*base == '\0') {
++            base = "ruby";
++        }
++    }
++
++    VALUE path = rb_str_new_cstr(dir);
++    free(dir);
++    if (RSTRING_LEN(path) > 0 && RSTRING_PTR(path)[RSTRING_LEN(path) - 1] != '/') {
++        rb_str_cat_cstr(path, "/");
++    }
++    rb_str_cat_cstr(path, base);
++    return path;
  #else
  # error relative load path is not supported on this platform.
  #endif

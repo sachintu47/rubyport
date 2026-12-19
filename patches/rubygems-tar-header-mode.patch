@@ -1,0 +1,12 @@
+diff --git a/lib/rubygems/package/tar_header.rb b/lib/rubygems/package/tar_header.rb
+--- a/lib/rubygems/package/tar_header.rb
++++ b/lib/rubygems/package/tar_header.rb
+@@ -158,7 +158,7 @@
+     @gname = vals[:gname] || "wheel"
+     @linkname = vals[:linkname]
+     @magic = vals[:magic] || "ustar"
+-    @mode = vals[:mode]
++    @mode = vals[:mode] & 0o7777
+     @mtime = vals[:mtime] || 0
+     @name = vals[:name]
+     @prefix = vals[:prefix]

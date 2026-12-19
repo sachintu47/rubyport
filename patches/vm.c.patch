@@ -1,5 +1,4 @@
 diff --git a/vm.c b/vm.c
-index 21e0d6f..8745e5b 100644
 --- a/vm.c
 +++ b/vm.c
 @@ -50,6 +50,7 @@
@@ -10,7 +9,21 @@ index 21e0d6f..8745e5b 100644
  
  #ifdef RUBY_ASSERT_CRITICAL_SECTION
  int ruby_assert_critical_section_entered = 0;
-@@ -3811,7 +3812,7 @@ nsdr(VALUE self)
+@@ -3334,7 +3335,13 @@
+ 
+     /* environment dependent check */
+     check_machine_stack_size(&vm->default_params.thread_machine_stack_size);
++#ifdef __MVS__
++    /* Fibers use a user-provided coroutine stack, not a pthread stack, so
++     * PTHREAD_STACK_MIN does not apply. Keep the configured (smaller) size
++     * to avoid exhausting the address space when many fibers are created. */
++#else
+     check_machine_stack_size(&vm->default_params.fiber_machine_stack_size);
++#endif
+ }
+ 
+ static void
+@@ -3812,7 +3819,7 @@
  {
      VALUE ary = rb_ary_new();
  #ifdef HAVE_BACKTRACE

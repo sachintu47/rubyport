@@ -1,8 +1,20 @@
 diff --git a/thread_pthread.c b/thread_pthread.c
-index 423814c..e38c4bf 100644
 --- a/thread_pthread.c
 +++ b/thread_pthread.c
-@@ -2022,7 +2022,7 @@ native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
+@@ -76,7 +76,11 @@
+ #endif
+ 
+ #ifndef USE_MN_THREADS
+-  #if defined(__EMSCRIPTEN__) || defined(COROUTINE_PTHREAD_CONTEXT)
++  #if defined(__MVS__)
++    /* z/OS: the M:N scheduler relies on the ucontext coroutine backend, which
++     * is not functional on z/OS. Use dedicated native threads instead. */
++    #define USE_MN_THREADS 0
++  #elif defined(__EMSCRIPTEN__) || defined(COROUTINE_PTHREAD_CONTEXT)
+     // on __EMSCRIPTEN__ provides epoll* declarations, but no implementations.
+     // on COROUTINE_PTHREAD_CONTEXT, it doesn't worth to use it.
+     #define USE_MN_THREADS 0
+@@ -2022,7 +2026,7 @@
      th->ec->machine.asan_fake_stack_handle = asan_get_thread_fake_stack_handle();
  #endif
  
@@ -11,12 +23,20 @@ index 423814c..e38c4bf 100644
          /* This thread is the first thread, must be the main thread -
           * configure the native_main_thread object */
          native_thread_init_main_thread_stack(local_in_parent_frame);
-@@ -2045,7 +2045,7 @@ native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
+@@ -2045,7 +2049,15 @@
              }
          }
  #else
 -        rb_raise(rb_eNotImpError, "ruby engine can initialize only in the main thread");
-+        //rb_raise(rb_eNotImpError, "ruby engine can initialize only in the main thread");
++        /* z/OS: there is no pthread API to query the current thread's stack
++         * bounds. Derive them from the thread's startup frame and configured
++         * machine stack size. Without this, GC cannot scan secondary thread
++         * stacks and may collect objects referenced only from a blocked
++         * thread's C stack (e.g. the temporal string used by IO#read). */
++        size_t stack_size = th->vm->default_params.thread_machine_stack_size;
++        size_t space = space_size(stack_size);
++        th->ec->machine.stack_start = (VALUE *)local_in_parent_frame;
++        th->ec->machine.stack_maxsize = stack_size - space;
  #endif
      }
  
