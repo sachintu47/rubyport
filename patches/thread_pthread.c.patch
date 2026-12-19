@@ -1,7 +1,20 @@
 diff --git a/thread_pthread.c b/thread_pthread.c
 --- a/thread_pthread.c
 +++ b/thread_pthread.c
-@@ -2022,7 +2022,7 @@
+@@ -76,7 +76,11 @@
+ #endif
+ 
+ #ifndef USE_MN_THREADS
+-  #if defined(__EMSCRIPTEN__) || defined(COROUTINE_PTHREAD_CONTEXT)
++  #if defined(__MVS__)
++    /* z/OS: the M:N scheduler relies on the ucontext coroutine backend, which
++     * is not functional on z/OS. Use dedicated native threads instead. */
++    #define USE_MN_THREADS 0
++  #elif defined(__EMSCRIPTEN__) || defined(COROUTINE_PTHREAD_CONTEXT)
+     // on __EMSCRIPTEN__ provides epoll* declarations, but no implementations.
+     // on COROUTINE_PTHREAD_CONTEXT, it doesn't worth to use it.
+     #define USE_MN_THREADS 0
+@@ -2022,7 +2026,7 @@
      th->ec->machine.asan_fake_stack_handle = asan_get_thread_fake_stack_handle();
  #endif
  
@@ -10,7 +23,7 @@ diff --git a/thread_pthread.c b/thread_pthread.c
          /* This thread is the first thread, must be the main thread -
           * configure the native_main_thread object */
          native_thread_init_main_thread_stack(local_in_parent_frame);
-@@ -2045,7 +2045,15 @@
+@@ -2045,7 +2049,15 @@
              }
          }
  #else
