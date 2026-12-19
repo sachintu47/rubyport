@@ -1,7 +1,7 @@
 diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
 --- a/coroutine/ucontext/Context.h
 +++ b/coroutine/ucontext/Context.h
-@@ -2,78 +2,77 @@
+@@ -2,78 +2,86 @@
  #define COROUTINE_UCONTEXT_CONTEXT_H 1
  
  /*
@@ -58,7 +58,16 @@ diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
 +    double f13;
 +    double f14;
 +    double f15;
-+};
++    uint64_t padding;
++    unsigned char v16[16];
++    unsigned char v17[16];
++    unsigned char v18[16];
++    unsigned char v19[16];
++    unsigned char v20[16];
++    unsigned char v21[16];
++    unsigned char v22[16];
++    unsigned char v23[16];
++} __attribute__((aligned(16)));
  
 -struct coroutine_context
 -{
@@ -92,12 +101,8 @@ diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
      size_t size
 -) {
 -    assert(start && stack && size >= 1024);
-+);
- 
+-
 -    coroutine_initialize_main(context);
-+struct coroutine_context *coroutine_transfer(
-+    struct coroutine_context *current,
-+    struct coroutine_context *target
 +);
  
 -    context->state.uc_stack.ss_size = size;
@@ -105,10 +110,16 @@ diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
 -    context->state.uc_stack.ss_sp = (char*)stack;
 -    context->state.uc_stack.ss_flags = 0;
 -    context->state.uc_link = NULL;
--
++struct coroutine_context *coroutine_transfer(
++    struct coroutine_context *current,
++    struct coroutine_context *target
++);
+ 
 -    makecontext(&context->state, (void(*)(void))coroutine_trampoline, 2, (void*)start, (void*)context);
--}
--
++static inline void coroutine_destroy(struct coroutine_context *context) {
++    (void)context;
+ }
+ 
 -static inline struct coroutine_context * coroutine_transfer(struct coroutine_context * current, struct coroutine_context * target)
 -{
 -    struct coroutine_context * previous = target->from;
@@ -118,10 +129,8 @@ diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
 -    target->from = previous;
 -
 -    return target;
-+static inline void coroutine_destroy(struct coroutine_context *context) {
-+    (void)context;
- }
- 
+-}
+-
 -static inline void coroutine_destroy(struct coroutine_context * context)
 -{
 -    context->state.uc_stack.ss_sp = NULL;
@@ -134,7 +143,7 @@ diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
 diff --git a/coroutine/ucontext/Context.c b/coroutine/ucontext/Context.c
 --- a/coroutine/ucontext/Context.c
 +++ b/coroutine/ucontext/Context.c
-@@ -1,23 +1,120 @@
+@@ -1,23 +1,136 @@
  /*
 - *  This file is part of the "Coroutine" project and released under the MIT License.
 + * z/OS s390x coroutine backend.
@@ -201,6 +210,14 @@ diff --git a/coroutine/ucontext/Context.c b/coroutine/ucontext/Context.c
 +        " std 13,144(1)\n\t"
 +        " std 14,152(1)\n\t"
 +        " std 15,160(1)\n\t"
++        " vst 16,176(1)\n\t"
++        " vst 17,192(1)\n\t"
++        " vst 18,208(1)\n\t"
++        " vst 19,224(1)\n\t"
++        " vst 20,240(1)\n\t"
++        " vst 21,256(1)\n\t"
++        " vst 22,272(1)\n\t"
++        " vst 23,288(1)\n\t"
 +        " lg 3,24(2)\n\t"
 +        " lg 4,0(2)\n\t"
 +        " lg 5,8(2)\n\t"
@@ -223,6 +240,14 @@ diff --git a/coroutine/ucontext/Context.c b/coroutine/ucontext/Context.c
 +        " ld 13,144(2)\n\t"
 +        " ld 14,152(2)\n\t"
 +        " ld 15,160(2)\n\t"
++        " vl 16,176(2)\n\t"
++        " vl 17,192(2)\n\t"
++        " vl 18,208(2)\n\t"
++        " vl 19,224(2)\n\t"
++        " vl 20,240(2)\n\t"
++        " vl 21,256(2)\n\t"
++        " vl 22,272(2)\n\t"
++        " vl 23,288(2)\n\t"
 +        " b 2(3)\n\t"
 +    );
 +}
@@ -268,5 +293,5 @@ diff --git a/coroutine/ucontext/Context.c b/coroutine/ucontext/Context.c
  
 -    start(context->from, context);
 +    target->from = previous;
-+    return current;
++    return target;
  }
