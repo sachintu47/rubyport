@@ -1,0 +1,78 @@
+diff --git a/ext/extmk.rb b/ext/extmk.rb
+index 8f847f4..8e1d1e4 100755
+--- a/ext/extmk.rb
++++ b/ext/extmk.rb
+@@ -653,7 +653,7 @@ exts.each do |d|
+   end
+ 
+   if !$nodynamic or $static
+-    result = extmake(d, ext_prefix, !@gemname) or abort
++    result = extmake(d, ext_prefix, true) or abort
+     extso |= $extso
+     fails << [d, result] unless result == true
+   end
+@@ -688,8 +688,12 @@ unless $extlist.empty?
+       next
+     end
+     base = File.basename(feature)
+-    extinits << feature
+-    $extobjs << format("ext/%s/%s.%s", target, base, $LIBEXT)
++    # Bundled gems keep the extension's own TARGET_ENTRY name (for example
++    # Init_cparse for racc/cparse), while the registered feature is the full
++    # path.  Pass both to extinit.c.tmpl.
++    extinits << (@gemname ? "#{feature}=Init_#{base}" : feature)
++    extdir = @gemname ? ".bundle/gems" : "ext"
++    $extobjs << format("%s/%s/%s.%s", extdir, target, base, $LIBEXT)
+     built << target
+   end
+ 
+diff --git a/template/extinit.c.tmpl b/template/extinit.c.tmpl
+index e0b076b..1728683 100644
+--- a/template/extinit.c.tmpl
++++ b/template/extinit.c.tmpl
+@@ -1,5 +1,9 @@
+ %# -*- C -*-
+-% extinits = ARGV.map {|n| [n.tr('/', '_'), n]}
++% extinits = ARGV.map {|n|
++%   feature, func = n.split('=', 2)
++%   func ||= "Init_#{feature.tr('/', '_')}"
++%   [func, feature]
++% }
+ #include "ruby/ruby.h"
+ 
+ #define init(func, name) {	\
+@@ -12,6 +16,6 @@ void ruby_init_ext(const char *name, void (*init)(void));
+ void Init_ext(void)
+ {
+ % extinits.each do |f, n|
+-    init(Init_<%=f%>, <%=n.dump%>);
++    init(<%=f%>, <%=n.dump%>);
+ % end
+ }
+diff --git a/tool/rbinstall.rb b/tool/rbinstall.rb
+index 9af865c..d7519e4 100755
+--- a/tool/rbinstall.rb
++++ b/tool/rbinstall.rb
+@@ -1266,10 +1266,19 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+       skipped[gem_name] = "full name unmatch #{spec.full_name}"
+       next
+     end
+-    # Skip install C ext bundled gem if it is build failed or not found
++    # Skip install C ext bundled gem if it is build failed or not found.
++    # When extensions are linked statically, Ruby never generates the shared
++    # extension or its gem.build_complete marker.  In that case the archive
++    # under the bundled gem's build directory is the proof of a successful
++    # build; create the marker so RubyGems installs the gem's Ruby files too.
+     if !spec.extensions.empty? && !File.exist?("#{build_dir}/#{gem_name}/gem.build_complete")
+-      skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
+-      next
++      static_ext = Dir.glob("#{srcdir}/.bundle/gems/#{gem_name}/ext/**/*.a").any?
++      unless static_ext
++        skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
++        next
++      end
++      mkdir_p("#{build_dir}/#{gem_name}")
++      touch("#{build_dir}/#{gem_name}/gem.build_complete")
+     end
+     spec.extension_dir = "#{extensions_dir}/#{spec.full_name}"
+ 
