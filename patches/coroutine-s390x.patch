@@ -1,5 +1,5 @@
 diff --git a/coroutine/ucontext/Context.c b/coroutine/ucontext/Context.c
-index 5d728d5..65c2c75 100644
+index 5d728d5..95b66ad 100644
 --- a/coroutine/ucontext/Context.c
 +++ b/coroutine/ucontext/Context.c
 @@ -1,23 +1,136 @@
@@ -145,13 +145,13 @@ index 5d728d5..65c2c75 100644
 +    struct coroutine_context *current,
 +    struct coroutine_context *target
 +) {
-+    struct coroutine_context *previous = target->from;
 +    target->from = current;
 +
 +    coroutine_switch(&current->ctx, &target->ctx);
  
 -    start(context->from, context);
-+    target->from = previous;
++    /* Do not access target after the switch: it may have been freed by the
++     * time this context resumes (e.g. when a shared native thread retires). */
 +    return target;
  }
 diff --git a/coroutine/ucontext/Context.h b/coroutine/ucontext/Context.h
