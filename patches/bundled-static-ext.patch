@@ -49,11 +49,24 @@ index e0b076b..1728683 100644
 +    init(<%=f%>, <%=n.dump%>);
  % end
  }
+diff --git a/template/exts.mk.tmpl b/template/exts.mk.tmpl
+index e482808..ab90fa4 100644
+--- a/template/exts.mk.tmpl
++++ b/template/exts.mk.tmpl
+@@ -54,7 +54,7 @@ Dir.glob("{ext,.bundle/gems}/*/exts.mk") do |e|
+     rubies |= r.split if r
+     r = "(?:#{Regexp.new(r)})|"
+   end
+-  s.scan(%r"^(ext/\S+)/[^/\s:]+:[ \t]*\1/static$|
++  s.scan(%r"^([^:\s]+)/[^/\s:]+:[ \t]*\1/static$|
+             ^(?:#{r}
+               all|static|install(?:-(?:so|rb))?|
+               (?:dist|real)?clean
 diff --git a/tool/rbinstall.rb b/tool/rbinstall.rb
-index 9af865c..d7519e4 100755
+index 9af865c..835e4bd 100755
 --- a/tool/rbinstall.rb
 +++ b/tool/rbinstall.rb
-@@ -1266,10 +1266,19 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1266,10 +1266,20 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
        skipped[gem_name] = "full name unmatch #{spec.full_name}"
        next
      end
@@ -66,7 +79,8 @@ index 9af865c..d7519e4 100755
      if !spec.extensions.empty? && !File.exist?("#{build_dir}/#{gem_name}/gem.build_complete")
 -      skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 -      next
-+      static_ext = Dir.glob("#{srcdir}/.bundle/gems/#{gem_name}/ext/**/*.a").any?
++      libext = CONFIG["LIBEXT"]
++      static_ext = Dir.glob(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/ext/**/*.#{libext}")).any?
 +      unless static_ext
 +        skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 +        next
