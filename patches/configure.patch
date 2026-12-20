@@ -1,8 +1,8 @@
 diff --git a/configure b/configure
-index 7a391a2..cb427d0 100755
+index 4fb36e5..c3a3682 100755
 --- a/configure
 +++ b/configure
-@@ -26423,6 +26423,7 @@ if test "x$ac_cv_func_fork_works" = xcross; then
+@@ -27127,6 +27127,7 @@ if test "x$ac_cv_func_fork_works" = xcross; then
  printf "%s\n" "$as_me: WARNING: result $ac_cv_func_vfork_works guessed because of cross compilation" >&2;}
  fi
  
@@ -10,7 +10,7 @@ index 7a391a2..cb427d0 100755
  if test "x$ac_cv_func_vfork_works" = xyes; then
  
  printf "%s\n" "#define HAVE_WORKING_VFORK 1" >>confdefs.h
-@@ -26570,6 +26571,7 @@ then :
+@@ -27275,6 +27276,7 @@ then :
  fi
  
  ac_fn_c_check_func "$LINENO" "dladdr" "ac_cv_func_dladdr"
@@ -18,7 +18,7 @@ index 7a391a2..cb427d0 100755
  if test "x$ac_cv_func_dladdr" = xyes
  then :
    printf "%s\n" "#define HAVE_DLADDR 1" >>confdefs.h
-@@ -27116,6 +27118,7 @@ then :
+@@ -27821,6 +27823,7 @@ then :
  fi
  
  ac_fn_c_check_func "$LINENO" "mmap" "ac_cv_func_mmap"
@@ -26,7 +26,7 @@ index 7a391a2..cb427d0 100755
  if test "x$ac_cv_func_mmap" = xyes
  then :
    printf "%s\n" "#define HAVE_MMAP 1" >>confdefs.h
-@@ -27333,11 +27336,13 @@
+@@ -28038,6 +28041,7 @@ then :
  fi
  
  ac_fn_c_check_func "$LINENO" "setresgid" "ac_cv_func_setresgid"
@@ -34,22 +34,24 @@ index 7a391a2..cb427d0 100755
  if test "x$ac_cv_func_setresgid" = xyes
  then :
    printf "%s\n" "#define HAVE_SETRESGID 1" >>confdefs.h
- 
+@@ -28045,6 +28049,7 @@ then :
  fi
  
  ac_fn_c_check_func "$LINENO" "setresuid" "ac_cv_func_setresuid"
 +ac_cv_func_setresuid=no
  if test "x$ac_cv_func_setresuid" = xyes
-@@ -29838,7 +29843,7 @@ then :
- else $as_nop
- 
+ then :
+   printf "%s\n" "#define HAVE_SETRESUID 1" >>confdefs.h
+@@ -30666,7 +30671,7 @@ then :
+ else case e in #(
+   e)
  case "$target_cpu" in #(
 -  m68*|x86*|x64|i?86|ppc*|sparc*|alpha*|arm*|aarch*) :
 +  m68*|x86*|x64|i?86|ppc*|sparc*|alpha*|arm*|aarch*|i370) :
       dir=-1 ;; #(
    hppa*) :
       dir=+1 ;; #(
-@@ -31665,6 +31670,12 @@ fi
+@@ -32578,6 +32583,12 @@ fi
  
  	SOEXT=dylib
  	DLEXT=bundle ;; #(

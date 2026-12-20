@@ -1,7 +1,8 @@
 diff --git a/thread_pthread.c b/thread_pthread.c
+index 51cbb7f..12389c8 100644
 --- a/thread_pthread.c
 +++ b/thread_pthread.c
-@@ -76,7 +76,11 @@
+@@ -79,7 +79,11 @@ static const void *const condattr_monotonic = NULL;
  #endif
  
  #ifndef USE_MN_THREADS
@@ -14,7 +15,7 @@ diff --git a/thread_pthread.c b/thread_pthread.c
      // on __EMSCRIPTEN__ provides epoll* declarations, but no implementations.
      // on COROUTINE_PTHREAD_CONTEXT, it doesn't worth to use it.
      #define USE_MN_THREADS 0
-@@ -2022,7 +2026,7 @@
+@@ -2135,7 +2139,7 @@ native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
      th->ec->machine.asan_fake_stack_handle = asan_get_thread_fake_stack_handle();
  #endif
  
@@ -23,7 +24,7 @@ diff --git a/thread_pthread.c b/thread_pthread.c
          /* This thread is the first thread, must be the main thread -
           * configure the native_main_thread object */
          native_thread_init_main_thread_stack(local_in_parent_frame);
-@@ -2045,7 +2049,15 @@
+@@ -2158,7 +2162,15 @@ native_thread_init_stack(rb_thread_t *th, void *local_in_parent_frame)
              }
          }
  #else
@@ -40,3 +41,43 @@ diff --git a/thread_pthread.c b/thread_pthread.c
  #endif
      }
  
+@@ -3413,6 +3425,11 @@ static pthread_rwlock_t rb_thread_fork_rw_lock = PTHREAD_RWLOCK_INITIALIZER;
+ static void *last_exiting_thread;
+ STATIC_ASSERT(pthread_t_fits_in_pointer, sizeof(pthread_t) <= sizeof(void *));
+ 
++union pthread_ptr {
++    pthread_t thread;
++    void *ptr;
++};
++
+ void
+ rb_thread_release_fork_lock(void)
+ {
+@@ -3446,10 +3463,12 @@ rb_thread_prevent_fork(void *(*func)(void *), void *data)
+ static void
+ thread_register_exiting(void *thread)
+ {
+-    void *previous_thread = RUBY_ATOMIC_PTR_EXCHANGE(last_exiting_thread, thread);
+-    if (previous_thread) {
++    union pthread_ptr previous = {
++        .ptr = RUBY_ATOMIC_PTR_EXCHANGE(last_exiting_thread, thread)
++    };
++    if (previous.ptr) {
+         int r;
+-        if ((r = pthread_join((pthread_t)(uintptr_t)previous_thread, NULL))) {
++        if ((r = pthread_join(previous.thread, NULL))) {
+             rb_bug_errno("pthread_join", r);
+         }
+     }
+@@ -3460,7 +3479,10 @@ thread_register_exiting(void *thread)
+ void
+ rb_thread_register_exiting(void)
+ {
+-    thread_register_exiting((void *)(uintptr_t)pthread_self());
++    union pthread_ptr current = {
++        .thread = pthread_self()
++    };
++    thread_register_exiting(current.ptr);
+ }
+ 
+ void
