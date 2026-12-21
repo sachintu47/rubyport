@@ -1,3 +1,36 @@
+diff --git a/common.mk b/common.mk
+index d09571d..19821d5 100644
+--- a/common.mk
++++ b/common.mk
+@@ -327,7 +327,9 @@ EXTS_NOTE = -f $(EXTS_MK) $(mflags) RUBY="$(MINIRUBY)" top_srcdir="$(srcdir)" no
+ exts: build-ext
+ 
+ EXTS_MK = exts.mk
++EXTINITS_STAMP = ext/.extinit-extinits
+ $(EXTS_MK): ext/configure-ext.mk $(srcdir)/template/exts.mk.tmpl \
++	    $(srcdir)/gems/bundled_gems \
+ 	    $(TIMESTAMPDIR)/$(arch)/.time $(TIMESTAMPDIR)/.RUBYCOMMONDIR.time
+ 	$(Q)$(MAKE) -f ext/configure-ext.mk $(mflags) V=$(V) EXTSTATIC=$(EXTSTATIC) \
+ 		gnumake=$(gnumake) MINIRUBY="$(MINIRUBY)" \
+@@ -337,7 +339,8 @@ $(EXTS_MK): ext/configure-ext.mk $(srcdir)/template/exts.mk.tmpl \
+ 	    $(srcdir)/template/exts.mk.tmpl --gnumake=$(gnumake) --configure-exts=ext/configure-ext.mk
+ 
+ ext/configure-ext.mk: $(PREP) all-incs $(MKFILES) $(RBCONFIG) $(LIBRUBY) \
+-		$(srcdir)/template/configure-ext.mk.tmpl
++		$(srcdir)/template/configure-ext.mk.tmpl \
++		$(srcdir)/gems/bundled_gems
+ 	$(ECHO) generating makefiles $@
+ 	$(Q)$(MAKEDIRS) $(@D)
+ 	$(Q)$(MINIRUBY) $(tooldir)/generic_erb.rb -o $@ -c \
+@@ -355,7 +358,7 @@ build-ext: $(EXTS_MK)
+ exts-note: $(EXTS_MK)
+ 	$(Q)$(MAKE) $(EXTS_NOTE)
+ 
+-ext/extinit.c: $(srcdir)/template/extinit.c.tmpl $(PREP)
++ext/extinit.c: $(srcdir)/template/extinit.c.tmpl $(PREP) $(EXTINITS_STAMP)
+ 	$(MAKEDIRS) $(@D)
+ 	$(Q)$(MINIRUBY) $(tooldir)/generic_erb.rb -o $@ -c \
+ 	    $(srcdir)/template/extinit.c.tmpl $(EXTINITS)
 diff --git a/ext/extmk.rb b/ext/extmk.rb
 index 8f847f4..8e1d1e4 100755
 --- a/ext/extmk.rb
@@ -50,7 +83,7 @@ index e0b076b..1728683 100644
  % end
  }
 diff --git a/template/exts.mk.tmpl b/template/exts.mk.tmpl
-index e482808..ab90fa4 100644
+index e482808..f24a63e 100644
 --- a/template/exts.mk.tmpl
 +++ b/template/exts.mk.tmpl
 @@ -54,7 +54,7 @@ Dir.glob("{ext,.bundle/gems}/*/exts.mk") do |e|
@@ -62,11 +95,49 @@ index e482808..ab90fa4 100644
              ^(?:#{r}
                all|static|install(?:-(?:so|rb))?|
                (?:dist|real)?clean
+@@ -140,8 +140,12 @@ distclean:
+ <%= d %>
+ % end
+ 
++ext/.extinit-extinits: FORCE
++	$(Q) printf '%s\n' '$(EXTINITS)' | cmp -s - $@ || \
++	    { mkdir -p $(@D); printf '%s\n' '$(EXTINITS)' > $@; }
++
+ % rubies.each do |ruby|
+-<%= ruby %>:
++<%= ruby %>: ext/.extinit-extinits
+ 	$(Q)$(MAKE)<%=mflags%> $(SUBMAKEOPTS) $@
+ % end
+ % if rubies.size > 1
+@@ -189,3 +193,6 @@ extso:
+ % end
+ 
+ remove-old-extensions: $(old_extensions:/.=/distclean)
++
++.PHONY: FORCE
++FORCE:
 diff --git a/tool/rbinstall.rb b/tool/rbinstall.rb
-index 9af865c..835e4bd 100755
+index 9af865c..20cc174 100755
 --- a/tool/rbinstall.rb
 +++ b/tool/rbinstall.rb
-@@ -1266,10 +1266,20 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1234,6 +1234,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+   # the newly installed ruby.
+   ENV.delete('RUBYOPT')
+ 
++  # Archives that the current build actually links into Ruby.  The root
++  # exts.mk is generated from the current configuration and contains the
++  # archive paths passed to the final Ruby link as EXTOBJS.
++  linked_extobjs = []
++  if File.exist?("exts.mk")
++    if extobjs = File.read("exts.mk")[/^EXTOBJS[ \t]*=[ \t]*((?:.*\\\n)*.*)/, 1]
++      linked_extobjs = extobjs.gsub(/\\\n/, "").split.map {|path| File.expand_path(path)}
++    end
++  end
++
+   collector = RbInstall::Specs::FileCollector::UnpackedGem
+   File.foreach("#{srcdir}/gems/bundled_gems") do |name|
+     next if /^\s*(?:#|$)/ =~ name
+@@ -1266,10 +1276,22 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
        skipped[gem_name] = "full name unmatch #{spec.full_name}"
        next
      end
@@ -80,7 +151,9 @@ index 9af865c..835e4bd 100755
 -      skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 -      next
 +      libext = CONFIG["LIBEXT"]
-+      static_ext = Dir.glob(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/ext/**/*.#{libext}")).any?
++      gem_archives = Dir.glob(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/ext/**/*.#{libext}"))
++      static_ext = gem_archives.size >= spec.extensions.size &&
++                   gem_archives.all? {|archive| linked_extobjs.include?(File.expand_path(archive))}
 +      unless static_ext
 +        skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 +        next
