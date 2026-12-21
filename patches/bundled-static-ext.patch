@@ -1,5 +1,5 @@
 diff --git a/common.mk b/common.mk
-index d09571d..9b95a0b 100644
+index d09571d..2303657 100644
 --- a/common.mk
 +++ b/common.mk
 @@ -327,7 +327,9 @@ EXTS_NOTE = -f $(EXTS_MK) $(mflags) RUBY="$(MINIRUBY)" top_srcdir="$(srcdir)" no
@@ -35,6 +35,16 @@ index d09571d..9b95a0b 100644
  	$(MAKEDIRS) $(@D)
  	$(Q)$(MINIRUBY) $(tooldir)/generic_erb.rb -o $@ -c \
  	    $(srcdir)/template/extinit.c.tmpl $(EXTINITS)
+@@ -601,7 +608,8 @@ post-install-doc::
+ 
+ install-gem: pre-install-gem do-install-gem post-install-gem
+ pre-install-gem:: prepare-gems pre-install-bin pre-install-lib pre-install-man
+-do-install-gem: $(PROGRAM) pre-install-gem
++do-install-gem: pre-install-gem
++	$(Q)$(MAKE) build-ext
+ 	$(INSTRUBY) --make="$(MAKE)" $(INSTRUBY_ARGS) --install=gem
+ post-install-gem::
+ 	@$(NULLCMD)
 diff --git a/ext/extmk.rb b/ext/extmk.rb
 index 8f847f4..8e1d1e4 100755
 --- a/ext/extmk.rb
@@ -139,7 +149,7 @@ index e482808..d64cf3d 100644
 +.PHONY: FORCE
 +FORCE:
 diff --git a/tool/rbinstall.rb b/tool/rbinstall.rb
-index 9af865c..327d7f4 100755
+index 9af865c..d5638eb 100755
 --- a/tool/rbinstall.rb
 +++ b/tool/rbinstall.rb
 @@ -1234,6 +1234,17 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
@@ -155,12 +165,12 @@ index 9af865c..327d7f4 100755
 +    extobjs ? extobjs.gsub(/\\\n/, "").split : []
 +  end
 +  linked_extobjs = read_extobjs.call("exts.mk").map {|path| File.expand_path(path)}
-+  static_only = CONFIG["EXTSTATIC"] == "static" || CONFIG["LIBRUBYARG_SHARED"].to_s.empty?
++  static_only = CONFIG["DLNOBJ"].to_s == "dmydln.o"
 +
    collector = RbInstall::Specs::FileCollector::UnpackedGem
    File.foreach("#{srcdir}/gems/bundled_gems") do |name|
      next if /^\s*(?:#|$)/ =~ name
-@@ -1266,10 +1277,23 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1266,10 +1277,25 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
        skipped[gem_name] = "full name unmatch #{spec.full_name}"
        next
      end
@@ -176,8 +186,10 @@ index 9af865c..327d7f4 100755
 +    # A stale marker in build_dir must not bypass this check.
 +    static_built = false
 +    if !spec.extensions.empty?
-+      required_extobjs = read_extobjs.call(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/exts.mk")).reject do |path|
-+        path.start_with?("ext/extinit.")
++      libext = CONFIG["LIBEXT"]
++      gem_prefix = ".bundle/gems/#{gem_name}/"
++      required_extobjs = read_extobjs.call(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/exts.mk")).select do |path|
++        path.start_with?(gem_prefix) && path.end_with?(".#{libext}")
 +      end
 +      static_built = required_extobjs.size >= spec.extensions.size &&
 +                     required_extobjs.all? {|archive| linked_extobjs.include?(File.expand_path(archive))}
@@ -188,7 +200,7 @@ index 9af865c..327d7f4 100755
      end
      spec.extension_dir = "#{extensions_dir}/#{spec.full_name}"
  
-@@ -1277,9 +1301,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1277,9 +1303,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
      ins = RbInstall::UnpackedInstaller.new(package, options)
      puts "#{INDENT}#{spec.name} #{spec.version}"
      ins.install
