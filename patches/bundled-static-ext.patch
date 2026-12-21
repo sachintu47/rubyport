@@ -83,7 +83,7 @@ index e0b076b..1728683 100644
  % end
  }
 diff --git a/template/exts.mk.tmpl b/template/exts.mk.tmpl
-index e482808..f24a63e 100644
+index e482808..52b8c67 100644
 --- a/template/exts.mk.tmpl
 +++ b/template/exts.mk.tmpl
 @@ -54,7 +54,7 @@ Dir.glob("{ext,.bundle/gems}/*/exts.mk") do |e|
@@ -109,6 +109,15 @@ index e482808..f24a63e 100644
  	$(Q)$(MAKE)<%=mflags%> $(SUBMAKEOPTS) $@
  % end
  % if rubies.size > 1
+@@ -150,7 +154,7 @@ distclean:
+ 
+ libencs:
+ 	$(Q)$(MAKE)<%=mflags%> -f enc.mk V=$(V) MINIRUBY="$(MINIRUBY)" $@
+-ext/extinit.<%=objext%>:
++ext/extinit.<%=objext%>: ext/.extinit-extinits
+ 	$(Q)$(MAKE)<%=mflags%> V=$(V) EXTINITS="$(EXTINITS)" $@
+ 
+ % exts = (macros["extensions"] + macros["old_extensions"])
 @@ -189,3 +193,6 @@ extso:
  % end
  
@@ -117,7 +126,7 @@ index e482808..f24a63e 100644
 +.PHONY: FORCE
 +FORCE:
 diff --git a/tool/rbinstall.rb b/tool/rbinstall.rb
-index 9af865c..20cc174 100755
+index 9af865c..53e4b5e 100755
 --- a/tool/rbinstall.rb
 +++ b/tool/rbinstall.rb
 @@ -1234,6 +1234,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
@@ -137,29 +146,40 @@ index 9af865c..20cc174 100755
    collector = RbInstall::Specs::FileCollector::UnpackedGem
    File.foreach("#{srcdir}/gems/bundled_gems") do |name|
      next if /^\s*(?:#|$)/ =~ name
-@@ -1266,10 +1276,22 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1266,10 +1276,21 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
        skipped[gem_name] = "full name unmatch #{spec.full_name}"
        next
      end
 -    # Skip install C ext bundled gem if it is build failed or not found
 +    # Skip install C ext bundled gem if it is build failed or not found.
 +    # When extensions are linked statically, Ruby never generates the shared
-+    # extension or its gem.build_complete marker.  In that case the archive
-+    # under the bundled gem's build directory is the proof of a successful
-+    # build; create the marker so RubyGems installs the gem's Ruby files too.
++    # extension or its gem.build_complete marker.  Require every archive to be
++    # present in the current EXTOBJS link list, then write the marker only into
++    # the installed extension directory after the gem files are installed.
++    static_built = false
      if !spec.extensions.empty? && !File.exist?("#{build_dir}/#{gem_name}/gem.build_complete")
 -      skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 -      next
 +      libext = CONFIG["LIBEXT"]
 +      gem_archives = Dir.glob(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/ext/**/*.#{libext}"))
-+      static_ext = gem_archives.size >= spec.extensions.size &&
-+                   gem_archives.all? {|archive| linked_extobjs.include?(File.expand_path(archive))}
-+      unless static_ext
++      static_built = gem_archives.size >= spec.extensions.size &&
++                     gem_archives.all? {|archive| linked_extobjs.include?(File.expand_path(archive))}
++      unless static_built
 +        skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 +        next
 +      end
-+      mkdir_p("#{build_dir}/#{gem_name}")
-+      touch("#{build_dir}/#{gem_name}/gem.build_complete")
      end
      spec.extension_dir = "#{extensions_dir}/#{spec.full_name}"
  
+@@ -1281,6 +1302,11 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+       # puts "#{INDENT}    #{dest[extensions_dir.size+gem_name.size+2..-1]}"
+       install src, dest, :mode => (File.executable?(src) ? $prog_mode : $data_mode)
+     end
++    if static_built
++      marker = "#{extensions_dir}/#{gem_name}/gem.build_complete"
++      mkdir_p(with_destdir(File.dirname(marker))) unless $dryrun
++      open_for_install(marker, $data_mode) { "" }
++    end
+     installed_gems[spec.full_name] = true
+   end
+   installed_gems, gems = Dir.glob(srcdir+'/gems/*.gem').partition {|gem| installed_gems.key?(File.basename(gem, '.gem'))}
