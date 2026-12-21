@@ -1,5 +1,5 @@
 diff --git a/common.mk b/common.mk
-index d09571d..2303657 100644
+index d09571d..f42264e 100644
 --- a/common.mk
 +++ b/common.mk
 @@ -327,7 +327,9 @@ EXTS_NOTE = -f $(EXTS_MK) $(mflags) RUBY="$(MINIRUBY)" top_srcdir="$(srcdir)" no
@@ -22,7 +22,7 @@ index d09571d..2303657 100644
  	$(ECHO) generating makefiles $@
  	$(Q)$(MAKEDIRS) $(@D)
  	$(Q)$(MINIRUBY) $(tooldir)/generic_erb.rb -o $@ -c \
-@@ -355,7 +358,11 @@ build-ext: $(EXTS_MK)
+@@ -355,11 +358,17 @@ build-ext: $(EXTS_MK)
  exts-note: $(EXTS_MK)
  	$(Q)$(MAKE) $(EXTS_NOTE)
  
@@ -35,13 +35,18 @@ index d09571d..2303657 100644
  	$(MAKEDIRS) $(@D)
  	$(Q)$(MINIRUBY) $(tooldir)/generic_erb.rb -o $@ -c \
  	    $(srcdir)/template/extinit.c.tmpl $(EXTINITS)
-@@ -601,7 +608,8 @@ post-install-doc::
+ 
++ext/extinit.$(OBJEXT): $(EXTINITS_STAMP)
++
+ prog: program wprogram
+ programs: $(PROGRAM) $(WPROGRAM) $(arch)-fake.rb
+ 
+@@ -601,7 +610,7 @@ post-install-doc::
  
  install-gem: pre-install-gem do-install-gem post-install-gem
  pre-install-gem:: prepare-gems pre-install-bin pre-install-lib pre-install-man
 -do-install-gem: $(PROGRAM) pre-install-gem
-+do-install-gem: pre-install-gem
-+	$(Q)$(MAKE) build-ext
++do-install-gem: pre-install-gem $(DOT_WAIT) build-ext
  	$(INSTRUBY) --make="$(MAKE)" $(INSTRUBY_ARGS) --install=gem
  post-install-gem::
  	@$(NULLCMD)
