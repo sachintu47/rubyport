@@ -1,8 +1,20 @@
 diff --git a/template/configure-ext.mk.tmpl b/template/configure-ext.mk.tmpl
-index fff75b1..bb61f35 100644
+index fff75b1..a91da26 100644
 --- a/template/configure-ext.mk.tmpl
 +++ b/template/configure-ext.mk.tmpl
-@@ -22,7 +22,7 @@ exts = {
+@@ -14,6 +14,11 @@ opt = OptionParser.new do |o|
+   o.order!(ARGV)
+ end
+ srcdir ||= File.dirname(File.dirname(__FILE__))
++bundled_gems = File.readlines(File.join(srcdir, "gems/bundled_gems"), chomp: true).filter_map do |line|
++  next if /^\s*(?:#|$)/ =~ line
++  name, version, * = line.split
++  "#{name}-#{version}" if name && version
++end
+ exts = {
+   exts: [
+     "--extstatic $(EXTSTATIC)",
+@@ -22,10 +27,10 @@ exts = {
      end.uniq
    ],
    gems: [
@@ -10,4 +22,8 @@ index fff75b1..bb61f35 100644
 +    "--extstatic $(EXTSTATIC)",
      Dir.glob(".bundle/gems/**/extconf.rb", base: srcdir).grep_v(/test/) do |d|
        d[%r[\A\.bundle/gems/[^/]+]]
-     end.uniq
+-    end.uniq
++    end.uniq.select {|d| bundled_gems.include?(File.basename(d))}
+   ],
+ }
+ %>

@@ -1,5 +1,5 @@
 diff --git a/common.mk b/common.mk
-index d09571d..f86d5d1 100644
+index d09571d..9b95a0b 100644
 --- a/common.mk
 +++ b/common.mk
 @@ -327,7 +327,9 @@ EXTS_NOTE = -f $(EXTS_MK) $(mflags) RUBY="$(MINIRUBY)" top_srcdir="$(srcdir)" no
@@ -28,8 +28,8 @@ index d09571d..f86d5d1 100644
  
 -ext/extinit.c: $(srcdir)/template/extinit.c.tmpl $(PREP)
 +$(EXTINITS_STAMP):
-+	$(Q) printf '%s\n' '$(EXTINITS)' | cmp -s - $@ || \
-+	    { $(MAKEDIRS) $(@D); printf '%s\n' '$(EXTINITS)' > $@; }
++	$(Q) printf '%s\n%s\n' '$(EXTINITS)' '$(EXTOBJS)' | cmp -s - $@ || \
++	    { $(MAKEDIRS) $(@D); printf '%s\n%s\n' '$(EXTINITS)' '$(EXTOBJS)' > $@; }
 +
 +ext/extinit.c: $(srcdir)/template/extinit.c.tmpl $(PREP) $(EXTINITS_STAMP)
  	$(MAKEDIRS) $(@D)
@@ -87,7 +87,7 @@ index e0b076b..1728683 100644
  % end
  }
 diff --git a/template/exts.mk.tmpl b/template/exts.mk.tmpl
-index e482808..408b8e3 100644
+index e482808..d64cf3d 100644
 --- a/template/exts.mk.tmpl
 +++ b/template/exts.mk.tmpl
 @@ -54,7 +54,7 @@ Dir.glob("{ext,.bundle/gems}/*/exts.mk") do |e|
@@ -104,8 +104,8 @@ index e482808..408b8e3 100644
  % end
  
 +ext/.extinit-extinits: FORCE
-+	$(Q) printf '%s\n' '$(EXTINITS)' | cmp -s - $@ || \
-+	    { mkdir -p $(@D); printf '%s\n' '$(EXTINITS)' > $@; }
++	$(Q) printf '%s\n%s\n' '$(EXTINITS)' '$(EXTOBJS)' | cmp -s - $@ || \
++	    { mkdir -p $(@D); printf '%s\n%s\n' '$(EXTINITS)' '$(EXTOBJS)' > $@; }
 +
  % rubies.each do |ruby|
 -<%= ruby %>:
@@ -139,27 +139,28 @@ index e482808..408b8e3 100644
 +.PHONY: FORCE
 +FORCE:
 diff --git a/tool/rbinstall.rb b/tool/rbinstall.rb
-index 9af865c..fbd0d4a 100755
+index 9af865c..327d7f4 100755
 --- a/tool/rbinstall.rb
 +++ b/tool/rbinstall.rb
-@@ -1234,6 +1234,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1234,6 +1234,17 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
    # the newly installed ruby.
    ENV.delete('RUBYOPT')
  
 +  # Archives that the current build actually links into Ruby.  The root
 +  # exts.mk is generated from the current configuration and contains the
 +  # archive paths passed to the final Ruby link as EXTOBJS.
-+  linked_extobjs = []
-+  if File.exist?("exts.mk")
-+    if extobjs = File.read("exts.mk")[/^EXTOBJS[ \t]*=[ \t]*((?:.*\\\n)*.*)/, 1]
-+      linked_extobjs = extobjs.gsub(/\\\n/, "").split.map {|path| File.expand_path(path)}
-+    end
++  read_extobjs = lambda do |file|
++    next [] unless File.exist?(file)
++    extobjs = File.read(file)[/^EXTOBJS[ \t]*=[ \t]*((?:.*\\\n)*.*)/, 1]
++    extobjs ? extobjs.gsub(/\\\n/, "").split : []
 +  end
++  linked_extobjs = read_extobjs.call("exts.mk").map {|path| File.expand_path(path)}
++  static_only = CONFIG["EXTSTATIC"] == "static" || CONFIG["LIBRUBYARG_SHARED"].to_s.empty?
 +
    collector = RbInstall::Specs::FileCollector::UnpackedGem
    File.foreach("#{srcdir}/gems/bundled_gems") do |name|
      next if /^\s*(?:#|$)/ =~ name
-@@ -1266,10 +1276,22 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1266,10 +1277,23 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
        skipped[gem_name] = "full name unmatch #{spec.full_name}"
        next
      end
@@ -175,18 +176,19 @@ index 9af865c..fbd0d4a 100755
 +    # A stale marker in build_dir must not bypass this check.
 +    static_built = false
 +    if !spec.extensions.empty?
-+      libext = CONFIG["LIBEXT"]
-+      gem_archives = Dir.glob(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/ext/**/*.#{libext}"))
-+      static_built = gem_archives.size >= spec.extensions.size &&
-+                     gem_archives.all? {|archive| linked_extobjs.include?(File.expand_path(archive))}
-+      if !static_built && !File.exist?("#{build_dir}/#{gem_name}/gem.build_complete")
++      required_extobjs = read_extobjs.call(File.join(Dir.pwd, ".bundle/gems/#{gem_name}/exts.mk")).reject do |path|
++        path.start_with?("ext/extinit.")
++      end
++      static_built = required_extobjs.size >= spec.extensions.size &&
++                     required_extobjs.all? {|archive| linked_extobjs.include?(File.expand_path(archive))}
++      if !static_built && (static_only || !File.exist?("#{build_dir}/#{gem_name}/gem.build_complete"))
 +        skipped[gem_name] = "extensions not found or build failed #{spec.full_name}"
 +        next
 +      end
      end
      spec.extension_dir = "#{extensions_dir}/#{spec.full_name}"
  
-@@ -1277,9 +1299,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
+@@ -1277,9 +1301,16 @@ install?(:ext, :comm, :gem, :'bundled-gems') do
      ins = RbInstall::UnpackedInstaller.new(package, options)
      puts "#{INDENT}#{spec.name} #{spec.version}"
      ins.install
